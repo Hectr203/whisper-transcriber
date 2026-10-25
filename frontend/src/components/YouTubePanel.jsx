@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { Search, Loader2, AlertTriangle, Film, Music, Download, List, CheckSquare, Square, PlayCircle, Mic, User, ChevronDown, Check, Video, Headphones } from 'lucide-react';
+import { Search, Loader2, AlertTriangle, Film, Music, Download, List, CheckSquare, Square, PlayCircle, Mic, User, ChevronDown, Check, Video, Headphones, Archive } from 'lucide-react';
 import { analyzeYouTubeUrl, triggerDownload } from '../utils/youtubeService';
 import ProgressBar from './ProgressBar';
 import TextEditorTTS from './TextEditorTTS';
@@ -76,6 +76,9 @@ export default function YouTubePanel({ onRefreshHistory }) {
   // Estados para playlist
   const [selectedItems, setSelectedItems] = useState(new Set());
   const [globalFormat, setGlobalFormat] = useState('video'); // 'video' o 'audio'
+  const [isGeneratingZip, setIsGeneratingZip] = useState(false);
+  const [zipStatus, setZipStatus] = useState(null);
+  const zipAbortControllerRef = useRef(null);
 
   // Estados para video individual y calidades
   const [videoFormat, setVideoFormat] = useState('video');
@@ -162,16 +165,111 @@ export default function YouTubePanel({ onRefreshHistory }) {
     triggerDownload(url, videoFormat, selectedQuality);
   };
 
-  const downloadPlaylist = () => {
-    if (!resultData || selectedItems.size === 0) return;
-    // Como se requiere que cada video se descargue independiente, iteramos y descargamos
-    // Es posible que el navegador bloquee múltiples descargas.
+  const downloadPlaylistAsZip = async () => {
+    if (!resultData || selectedItems.size === 0 || isGeneratingZip) return;
+
     const itemsToDownload = resultData.items.filter(item => selectedItems.has(item.id));
-    itemsToDownload.forEach((item, index) => {
-      setTimeout(() => {
-        triggerDownload(item.url, globalFormat);
-      }, index * 1000); // Espaciamos 1 segundo
+    if (itemsToDownload.length === 0) return;
+
+    setIsGeneratingZip(true);
+    setError(null);
+    setZipStatus({
+      stage: 'downloading',
+      current: 1,
+      total: itemsToDownload.length,
+      title: itemsToDownload[0].title,
+      percent: 0,
+      message: 'Iniciando descarga...'
     });
+
+    const controller = new AbortController();
+    zipAbortControllerRef.current = controller;
+
+    try {
+      const response = await fetch(`${API_BASE}/youtube/playlist/download-zip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: itemsToDownload.map(i => ({ id: i.id, title: i.title, url: i.url })),
+          format: globalFormat,
+          playlistTitle: resultData.title
+        }),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || `Error HTTP ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        let currentEvent = null;
+
+        for (const line of lines) {
+          if (line.startsWith('event: ')) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (currentEvent === 'progress') {
+                setZipStatus(data);
+              } else if (currentEvent === 'warning') {
+                console.warn('[YouTubePanel ZIP]', data.message);
+              } else if (currentEvent === 'ready') {
+                setZipStatus(prev => ({ ...prev, ...data, percent: 100 }));
+                // Disparar descarga directa del archivo ZIP generado
+                const downloadUrl = data.downloadUrl.startsWith('http')
+                  ? data.downloadUrl
+                  : `${API_BASE}${data.downloadUrl.replace(/^\/api/, '')}`;
+
+                const link = document.createElement('a');
+                link.href = downloadUrl;
+                link.setAttribute('download', data.fileName || 'playlist.zip');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                setTimeout(() => {
+                  setIsGeneratingZip(false);
+                  setZipStatus(null);
+                }, 2500);
+              } else if (currentEvent === 'error') {
+                throw new Error(data.message || 'Error al generar archivo ZIP');
+              }
+            } catch (pErr) {
+              if (pErr.message !== 'JSON parse error') throw pErr;
+            }
+            currentEvent = null;
+          }
+        }
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error('[YouTubePanel ZIP Error]', err);
+        setError(err.message || 'Error al descargar la playlist en ZIP');
+      }
+      setIsGeneratingZip(false);
+      setZipStatus(null);
+    }
+  };
+
+  const handleCancelZip = () => {
+    if (zipAbortControllerRef.current) {
+      zipAbortControllerRef.current.abort();
+    }
+    setIsGeneratingZip(false);
+    setZipStatus(null);
   };
 
   const downloadPlaylistItem = (itemUrl) => {
@@ -485,14 +583,70 @@ export default function YouTubePanel({ onRefreshHistory }) {
                   />
                </div>
                 <button
-                  onClick={downloadPlaylist}
-                  disabled={selectedItems.size === 0}
+                  onClick={downloadPlaylistAsZip}
+                  disabled={selectedItems.size === 0 || isGeneratingZip}
                   className="flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-bold transition-all shadow-md"
                 >
-                  <Download size={20} /> Descargar ({selectedItems.size})
+                  {isGeneratingZip ? (
+                    <>
+                      <Loader2 size={20} className="animate-spin text-primary-500" />
+                      <span>Empaquetando ({selectedItems.size})...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Archive size={20} />
+                      <span>Descargar seleccionados en ZIP ({selectedItems.size})</span>
+                    </>
+                  )}
                 </button>
             </div>
           </div>
+
+          {/* Tarjeta de Progreso de Generación de ZIP */}
+          {isGeneratingZip && zipStatus && (
+            <div className="mb-8 p-6 bg-slate-50 dark:bg-slate-800/80 border border-primary-500/30 rounded-2xl shadow-lg animate-fade-in">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary-500/10 text-primary-600 dark:text-primary-400 flex items-center justify-center">
+                    <Archive size={22} className="animate-pulse" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-slate-900 dark:text-white text-base">
+                      {zipStatus.stage === 'ready' ? '¡Archivo ZIP Listo!' : 'Preparando Archivo ZIP...'}
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {zipStatus.stage === 'downloading' && (
+                        <>Descargando {zipStatus.current} de {zipStatus.total}: <span className="font-semibold text-slate-700 dark:text-slate-300">{zipStatus.title}</span></>
+                      )}
+                      {zipStatus.stage === 'packaging' && 'Comprimiendo archivos seleccionados en un único archivo ZIP...'}
+                      {zipStatus.stage === 'ready' && 'Iniciando descarga en tu navegador...'}
+                    </p>
+                  </div>
+                </div>
+                {zipStatus.stage !== 'ready' && (
+                  <button
+                    type="button"
+                    onClick={handleCancelZip}
+                    className="px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+
+              {/* Barra de progreso */}
+              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
+                <div
+                  className="bg-primary-600 h-2.5 rounded-full transition-all duration-300"
+                  style={{ width: `${zipStatus.percent || 0}%` }}
+                ></div>
+              </div>
+              <div className="flex justify-between items-center mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>{zipStatus.percent || 0}% completado</span>
+                <span>{selectedItems.size} archivos seleccionados</span>
+              </div>
+            </div>
+          )}
 
           <div className="flex gap-6 mb-6">
              <button onClick={handleSelectAll} className="text-sm font-bold text-primary-600 dark:text-primary-400 flex items-center gap-2 hover:opacity-80 transition-opacity">

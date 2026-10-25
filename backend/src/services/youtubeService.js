@@ -1,4 +1,3 @@
-const ytpl = require('ytpl');
 const youtubedl = require('youtube-dl-exec');
 const fs = require('fs');
 const path = require('path');
@@ -19,8 +18,10 @@ class YouTubeService {
       return await this.analyzeSuno(url);
     }
     
-    // Si se forza cargar como playlist
-    if (forceType === 'playlist' && ytpl.validateID(url)) {
+    const hasPlaylist = url.includes('list=');
+
+    // Si se fuerza cargar como playlist
+    if (forceType === 'playlist' && hasPlaylist) {
       console.log(`[YouTubeService] Forzando análisis completo de PLAYLIST.`);
       return await this.analyzePlaylist(url);
     }
@@ -35,7 +36,7 @@ class YouTubeService {
     }
     hasVideo = hasVideo || url.includes('youtu.be/');
 
-    if (isYouTube && ytpl.validateID(url) && !hasVideo) {
+    if (isYouTube && hasPlaylist && !hasVideo) {
       console.log(`[YouTubeService] Detectado como PLAYLIST.`);
       return await this.analyzePlaylist(url);
     } else {
@@ -126,32 +127,55 @@ class YouTubeService {
   }
 
   async analyzePlaylist(url) {
-    console.log(`[YouTubeService] Analizando playlist con ytpl...`);
+    console.log(`[YouTubeService] Analizando playlist con yt-dlp: ${url}`);
     try {
       const isMix = url.includes('list=RD');
-      const limit = isMix ? 10 : 100;
-      console.log(`[YouTubeService] Límite de ítems a extraer: ${limit} (Es Mix: ${isMix})`);
-      
-      const playlist = await ytpl(url, { limit });
-      console.log(`[YouTubeService] Playlist obtenida: "${playlist.title}" con ${playlist.items.length} items`);
+      const playlistEnd = isMix ? 25 : 100;
+      console.log(`[YouTubeService] Límite de ítems a extraer: ${playlistEnd} (Es Mix: ${isMix})`);
+
+      const info = await youtubedl(url, {
+        dumpSingleJson: true,
+        flatPlaylist: true,
+        playlistEnd,
+        noCheckCertificates: true,
+        noWarnings: true
+      });
+
+      if (!info) {
+        throw new Error('No se pudo obtener información de la playlist.');
+      }
+
+      const rawEntries = info.entries || [];
+      console.log(`[YouTubeService] Playlist obtenida: "${info.title || 'Playlist'}" con ${rawEntries.length} items`);
+
+      const items = rawEntries.map(entry => {
+        const thumbs = entry.thumbnails || [];
+        const bestThumb = thumbs.length ? thumbs[thumbs.length - 1].url : (entry.thumbnail || null);
+        const durationSec = typeof entry.duration === 'number' ? entry.duration : 0;
+        const videoId = entry.id;
+        const itemUrl = entry.url?.startsWith('http') ? entry.url : `https://www.youtube.com/watch?v=${videoId}`;
+
+        return {
+          id: videoId,
+          title: entry.title || 'Video sin título',
+          url: itemUrl,
+          thumbnail: bestThumb,
+          durationSec,
+          durationText: this.formatDuration(durationSec),
+          author: entry.uploader || entry.channel || info.uploader || info.channel || 'Desconocido',
+        };
+      });
+
       return {
         type: 'playlist',
-        title: playlist.title,
-        author: playlist.author.name,
-        totalItems: playlist.estimatedItemCount,
-        items: playlist.items.map(item => ({
-          id: item.id,
-          title: item.title,
-          url: item.shortUrl,
-          thumbnail: item.bestThumbnail?.url,
-          durationSec: item.durationSec,
-          durationText: item.duration,
-          author: item.author.name,
-        }))
+        title: info.title || 'Lista de reproducción de YouTube',
+        author: info.uploader || info.channel || 'YouTube',
+        totalItems: items.length,
+        items
       };
     } catch (error) {
-      console.error('[YouTubeService] Error analizando playlist:', error.message);
-      throw new Error('No se pudo analizar la playlist. Verifica que no sea dinámica (como "Mix") o privada.');
+      console.error('[YouTubeService] Error analizando playlist con yt-dlp:', error.message);
+      throw new Error('No se pudo analizar la playlist. Verifica que no sea privada o que el enlace sea accesible.');
     }
   }
 

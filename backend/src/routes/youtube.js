@@ -3,6 +3,7 @@ const router = express.Router();
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const youtubeService = require('../services/youtubeService');
+const youtubeZipService = require('../services/youtubeZipService');
 const azureBlobService = require('../services/azureBlobService');
 const { processTranscription, activeJobs } = require('./transcription');
 
@@ -132,6 +133,53 @@ router.post('/transcribe', async (req, res) => {
       res.status(500).json({ error: error.message || 'Error interno del servidor.' });
     }
   }
+});
+
+/**
+ * POST /api/youtube/playlist/download-zip
+ * Inicia la descarga y empaquetado de una selección de videos en un archivo ZIP con SSE
+ */
+router.post('/playlist/download-zip', async (req, res) => {
+  try {
+    const { items, format = 'audio', playlistTitle } = req.body;
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Debes proporcionar al menos un elemento para descargar.' });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    await youtubeZipService.processZipDownload(items, format, playlistTitle, res);
+  } catch (error) {
+    console.error('[Route YouTube Playlist Download ZIP] Error:', error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message || 'Error al procesar el archivo ZIP.' });
+    }
+  }
+});
+
+/**
+ * GET /api/youtube/zip/:jobId
+ * Descarga el archivo ZIP completado y limpia los archivos temporales
+ */
+router.get('/zip/:jobId', (req, res) => {
+  const { jobId } = req.params;
+  const job = youtubeZipService.getJob(jobId);
+
+  if (!job || !fs.existsSync(job.zipPath)) {
+    return res.status(404).send('El archivo ZIP no existe o ha expirado.');
+  }
+
+  res.download(job.zipPath, job.fileName, (err) => {
+    if (err) {
+      console.warn('[Route YouTube Zip Download] Error al enviar archivo:', err.message);
+    }
+    // Limpiar después de enviar
+    youtubeZipService.cleanupJob(jobId);
+  });
 });
 
 module.exports = router;
