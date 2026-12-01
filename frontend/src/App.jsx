@@ -7,6 +7,7 @@ import TextEditorTTS from './components/TextEditorTTS';
 import HistoryPanel from './components/HistoryPanel';
 import YouTubePanel from './components/YouTubePanel';
 import MediaExtractorPanel from './components/MediaExtractorPanel';
+import AudioConverterPanel from './components/AudioConverterPanel';
 import ApiKeysConfig from './components/ApiKeysConfig';
 import ThemeSelector from './components/ThemeSelector';
 import { saveHistoryItem, getHistoryItems, clearHistoryItems } from './utils/historyStorage';
@@ -447,10 +448,10 @@ export default function App() {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex space-x-8">
+            <nav className="hidden md:flex space-x-5 lg:space-x-7">
               <button
                 onClick={() => setActiveTab('stt')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'stt'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -460,7 +461,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setActiveTab('tts')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'tts'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -470,7 +471,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setActiveTab('splitter')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'splitter'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -480,7 +481,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setActiveTab('extractor')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'extractor'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -489,8 +490,18 @@ export default function App() {
                 Extraer Medio
               </button>
               <button
+                onClick={() => setActiveTab('converter')}
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'converter'
+                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                Convertir Audio
+              </button>
+              <button
                 onClick={() => setActiveTab('youtube')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'youtube'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -500,7 +511,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setActiveTab('history')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'history'
                     ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
@@ -591,6 +602,14 @@ export default function App() {
               Extraer Medio
             </button>
             <button
+              onClick={() => { setActiveTab('converter'); setMobileMenuOpen(false); }}
+              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
+                activeTab === 'converter' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              Convertir Audio
+            </button>
+            <button
               onClick={() => { setActiveTab('youtube'); setMobileMenuOpen(false); }}
               className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
                 activeTab === 'youtube' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
@@ -643,6 +662,13 @@ export default function App() {
         {activeTab === 'extractor' && (
           <div className="flex-1 overflow-y-auto min-h-0 pt-6">
             <MediaExtractorPanel />
+          </div>
+        )}
+
+        {/* CONVERTER TAB */}
+        {activeTab === 'converter' && (
+          <div className="flex-1 overflow-y-auto min-h-0 pt-6">
+            <AudioConverterPanel />
           </div>
         )}
 

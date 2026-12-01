@@ -1,9 +1,18 @@
 import React, { useRef, useState, useCallback } from 'react';
 import { CloudUpload, AlertTriangle } from 'lucide-react';
 
-const ALLOWED_TYPES = ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/m4a', 'audio/x-m4a',
-  'audio/ogg', 'audio/flac', 'audio/webm', 'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska'];
-const ALLOWED_EXTS = ['.mp3', '.wav', '.m4a', '.ogg', '.flac', '.mp4', '.webm', '.aac', '.mov', '.avi', '.mkv', '.mpeg'];
+const ALLOWED_TYPES = [
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/wave', 'audio/x-wav',
+  'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/ogg', 'audio/opus',
+  'audio/flac', 'audio/x-flac', 'audio/webm', 'audio/aac', 'audio/x-aac',
+  'audio/aiff', 'audio/x-aiff', 'audio/x-ms-wma', 'audio/amr',
+  'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska'
+];
+const ALLOWED_EXTS = [
+  '.mp3', '.wav', '.m4a', '.ogg', '.oga', '.opus', '.flac',
+  '.mp4', '.webm', '.aac', '.aiff', '.aif', '.wma', '.amr',
+  '.mov', '.avi', '.mkv', '.mpeg'
+];
 const MAX_SIZE_GB = 1;
 
 export default function UploadZone({ onFileSelected, disabled, acceptedFormatType = 'all' }) {
@@ -53,8 +62,8 @@ export default function UploadZone({ onFileSelected, disabled, acceptedFormatTyp
   const formatBadges = acceptedFormatType === 'video'
     ? ['MP4', 'WEBM', 'MOV', 'MKV']
     : acceptedFormatType === 'audio'
-    ? ['MP3', 'WAV', 'M4A', 'FLAC']
-    : ['MP3', 'WAV', 'MP4', 'M4A', 'FLAC'];
+    ? ['MP3', 'OPUS', 'WAV', 'M4A', 'FLAC', 'OGG']
+    : ['MP3', 'OPUS', 'WAV', 'MP4', 'M4A', 'FLAC'];
 
   const dropText = acceptedFormatType === 'video'
     ? 'Arrastra y suelta tu archivo de video aquí o haz clic para explorar tus archivos locales.'

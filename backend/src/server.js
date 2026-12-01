@@ -8,6 +8,7 @@ const os = require('os');
 const { router: transcriptionRoutes } = require('./routes/transcription');
 const ttsRoutes = require('./routes/tts');
 const youtubeRoutes = require('./routes/youtube');
+const converterRoutes = require('./routes/converter');
 const azureBlobService = require('./services/azureBlobService');
 
 const app = express();
@@ -61,6 +62,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api/transcription', transcriptionRoutes);
 app.use('/api/tts', ttsRoutes);
 app.use('/api/youtube', youtubeRoutes);
+app.use('/api/converter', converterRoutes);
 app.use('/api/improve', require('./routes/improve'));
 
 // Endpoint manual de limpieza para cron jobs (opcional)
