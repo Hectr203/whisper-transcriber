@@ -2,6 +2,7 @@ node_modules/
 .env
 backend/uploads/
 backend/temp/
+backend/data/
 backend/src/uploads/
 backend/src/temp/
 dist/

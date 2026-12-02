@@ -203,40 +203,53 @@ export default function AudioRecorder({ onRecordComplete, disabled }) {
     return `${mins}:${secs}`;
   };
 
-  // Sound wave mock icon for idle state
+  // Consola visual de ondas en reposo
   const SoundWaveMock = () => (
-    <div className="flex items-center justify-center gap-1.5 h-[60px] mb-6">
-      {[12, 24, 40, 24, 50, 60, 40, 30, 16].map((h, i) => (
-        <div key={i} className="w-[4px] rounded-full bg-primary-600 dark:bg-primary-500 opacity-80" style={{ height: `${h}px` }}></div>
-      ))}
+    <div className="w-full max-w-[260px] voxelis-console rounded-2xl px-5 py-4 mb-6 flex flex-col items-center gap-2.5">
+      <div className="w-full flex items-center justify-between font-mono text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+        <span className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          MIC READY
+        </span>
+        <span>48 kHz</span>
+      </div>
+      <div className="flex items-center justify-center gap-1.5 h-[44px]">
+        {[10, 20, 32, 18, 40, 44, 28, 22, 34, 16, 12].map((h, i) => (
+          <div
+            key={i}
+            className="w-[3.5px] rounded-full bg-primary-600 dark:bg-primary-400 transition-all duration-200 group-hover:opacity-100 opacity-80"
+            style={{ height: `${h}px` }}
+          />
+        ))}
+      </div>
     </div>
   );
 
   return (
-    <div className={`w-full h-full flex flex-col min-h-[340px] bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center shadow-sm hover:shadow-md transition-shadow ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+    <div className={`group w-full h-full flex flex-col min-h-[340px] voxelis-card rounded-3xl p-8 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-500 dark:hover:border-primary-500 ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
       
       {!isRecording ? (
         <div className="flex-1 flex flex-col items-center justify-center">
           <SoundWaveMock />
           
-          <h3 className="text-xl font-bold mb-3 text-secondary-900 dark:text-white">
+          <h3 className="text-xl font-bold mb-2 text-slate-900 dark:text-white tracking-tight">
             Grabación Directa
           </h3>
 
-          <p className="text-slate-500 dark:text-slate-400 text-sm mb-8 max-w-xs leading-relaxed">
-            Usa tu micrófono para una transcripción instantánea y precisa.
+          <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 max-w-xs leading-relaxed">
+            Graba desde tu micrófono con monitoreo acústico en vivo.
           </p>
           
           <button
             onClick={startRecording}
             disabled={disabled}
-            className="w-full max-w-[240px] px-6 py-3.5 bg-primary-600 hover:bg-primary-700 text-white rounded-full text-sm font-bold transition-all flex items-center justify-center gap-2 transform hover:-translate-y-0.5"
+            className="w-full max-w-[240px] px-6 py-3.5 bg-primary-600 hover:bg-primary-700 active:scale-[0.98] text-white rounded-2xl text-sm font-bold tracking-wide shadow-md transition-all flex items-center justify-center gap-2"
           >
-            <Mic size={18} /> INICIAR GRABACIÓN
+            <Mic size={18} /> Iniciar grabación
           </button>
           
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium">
-            <Lock size={12} /> Procesado de forma segura y privada
+          <p className="mt-4 flex items-center justify-center gap-1.5 font-mono text-[11px] text-slate-400 dark:text-slate-500">
+            <Lock size={11} /> Captura local cifrada
           </p>
         </div>
       ) : (

@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProveedorApi {
+  GROQ
+  ELEVENLABS
+  NVIDIA
+}
+
+enum EstadoCuentaApi {
+  ACTIVA
+  ENFRIAMIENTO
+  AGOTADA
+  INVALIDA
+}
+
+enum TipoTrabajo {
+  TRANSCRIPCION
+  DIVISION_MEDIA
+  EXTRACCION_MEDIA
+  CONVERSION_AUDIO
+  YOUTUBE_ZIP
+}
+
+enum EstadoTrabajo {
+  PENDIENTE
+  EN_PROCESO
+  COMPLETADO
+  FALLIDO
+  CANCELADO
+}
+
+model CuentaApi {
+  id                               String          @id @default(uuid())
+  etiqueta                         String
+  correo                           String?
+  proveedor                        ProveedorApi    @default(GROQ)
+  claveCifrada                     String          @map("clave_cifrada")
+  claveEnmascarada                 String          @map("clave_enmascarada")
+  prioridad                        Int             @default(100)
+  activa                           Boolean         @default(true)
+  estado                           EstadoCuentaApi @default(ACTIVA)
+  enfriamientoHasta                DateTime?       @map("enfriamiento_hasta")
+
+  // Cuotas en vivo reportadas por headers de Groq (Whisper / LLM)
+  limiteAudioSegundos              Int?            @map("limite_audio_segundos")
+  restanteAudioSegundos            Int?            @map("restante_audio_segundos")
+  reinicioAudioEn                  DateTime?       @map("reinicio_audio_en")
+
+  limiteTokens                     Int?            @map("limite_tokens")
+  restanteTokens                   Int?            @map("restante_tokens")
+  reinicioTokensEn                 DateTime?       @map("reinicio_tokens_en")
+
+  limitePeticiones                 Int?            @map("limite_peticiones")
+  restantePeticiones               Int?            @map("restante_peticiones")
+  reinicioPeticionesEn             DateTime?       @map("reinicio_peticiones_en")
+
+  // Presupuesto opcional configurado por el usuario (ej. plan gratuito/pago)
+  presupuestoTokensMensual         Int?            @map("presupuesto_tokens_mensual")
+  presupuestoAudioSegundosMensual  Int?            @map("presupuesto_audio_segundos_mensual")
+
+  // Acumulados históricos de consumo
+  tokensUsadosTotal                Int             @default(0) @map("tokens_usados_total")
+  audioSegundosUsadosTotal         Int             @default(0) @map("audio_segundos_usados_total")
+  peticionesUsadasTotal            Int             @default(0) @map("peticiones_usadas_total")
+
+  ultimoError                      String?         @map("ultimo_error")
+  ultimaVerificacionEn             DateTime?       @map("ultima_verificacion_en")
+  creadoEn                         DateTime        @default(now()) @map("creado_en")
+  actualizadoEn                    DateTime        @updatedAt @map("actualizado_en")
+
+  registrosUso                     RegistroUsoApi[]
+
+  @@index([proveedor, activa, estado, prioridad])
+  @@map("cuenta_api")
+}
+
+model RegistroUsoApi {
+  id                  String    @id @default(uuid())
+  cuentaApiId         String    @map("cuenta_api_id")
+  servicio            String    // 'whisper' | 'llm' | 'tts' | 'probe'
+  modelo              String?
+  tokensUsados        Int       @default(0) @map("tokens_usados")
+  audioSegundosUsados Int       @default(0) @map("audio_segundos_usados")
+  codigoHttp          Int?      @map("codigo_http")
+  exito               Boolean   @default(true)
+  mensajeError        String?   @map("mensaje_error")
+  creadoEn            DateTime  @default(now()) @map("creado_en")
+
+  cuentaApi           CuentaApi @relation(fields: [cuentaApiId], references: [id], onDelete: Cascade)
+
+  @@index([cuentaApiId, creadoEn])
+  @@map("registro_uso_api")
+}
+
+model TrabajoCola {
+  id             String        @id @default(uuid())
+  tipo           TipoTrabajo
+  estado         EstadoTrabajo @default(PENDIENTE)
+  prioridad      Int           @default(100)
+  progreso       Int           @default(0)
+  etapa          String        @default("queued")
+  mensaje        String        @default("En cola...")
+  entradaJson    Json?         @map("entrada_json")
+  resultadoJson  Json?         @map("resultado_json")
+  errorMensaje   String?       @map("error_mensaje")
+  intentos       Int           @default(0)
+  maxIntentos    Int           @default(2) @map("max_intentos")
+  iniciadoEn     DateTime?     @map("iniciado_en")
+  finalizadoEn   DateTime?     @map("finalizado_en")
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+  actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
+
+  @@index([estado, tipo, prioridad, creadoEn])
+  @@map("trabajo_cola")
+}
+
+model Transcripcion {
+  id               String   @id @default(uuid())
+  nombreArchivo    String   @map("nombre_archivo")
+  tipoArchivo      String   @default("audio") @map("tipo_archivo")
+  tamanoMb         Float    @default(0) @map("tamano_mb")
+  duracionSegundos Float    @default(0) @map("duracion_segundos")
+  texto            String   @db.Text
+  mejorado         Boolean  @default(false)
+  modoMejora       String?  @map("modo_mejora")
+  proveedorIa      String?  @map("proveedor_ia")
+  conteoPalabras   Int      @default(0) @map("conteo_palabras")
+  conteoCaracteres Int      @default(0) @map("conteo_caracteres")
+  estado           String   @default("complete")
+  mensajeError     String?  @map("mensaje_error")
+  creadoEn         DateTime @default(now()) @map("creado_en")
+  actualizadoEn    DateTime @updatedAt @map("actualizado_en")
+
+  @@index([creadoEn])
+  @@map("transcripcion")
+}
+
+model SesionFragmento {
+  id            String           @id @default(uuid())
+  nombreArchivo String           @map("nombre_archivo")
+  tipoMedio     String           @default("audio") @map("tipo_medio")
+  duracionTotal Float            @default(0) @map("duracion_total")
+  creadoEn      DateTime         @default(now()) @map("creado_en")
+
+  fragmentos    FragmentoMedia[]
+
+  @@index([creadoEn])
+  @@map("sesion_fragmento")
+}
+
+model FragmentoMedia {
+  id            String          @id @default(uuid())
+  sesionId      String          @map("sesion_id")
+  indice        Int
+  nombre        String
+  nombreArchivo String          @map("nombre_archivo")
+  tipo          String          @default("audio")
+  ext           String          @default("mp3")
+  duracion      Float           @default(0)
+  inicio        Float           @default(0)
+  rutaBlob      String          @map("ruta_blob")
+  transcripcion String?         @db.Text
+  creadoEn      DateTime        @default(now()) @map("creado_en")
+
+  sesion        SesionFragmento @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+
+  @@index([sesionId, indice])
+  @@map("fragmento_media")
+}
+
+model ConversionAudio {
+  id                    String   @id @default(uuid())
+  nombreOriginal        String   @map("nombre_original")
+  nombreConvertido      String   @map("nombre_convertido")
+  formatoOriginal       String   @map("formato_original")
+  formatoDestino        String   @map("formato_destino")
+  bitrate               String?
+  sinPerdida            Boolean  @default(false) @map("sin_perdida")
+  tamanoOriginalBytes   Int      @default(0) @map("tamano_original_bytes")
+  tamanoConvertidoBytes Int      @default(0) @map("tamano_convertido_bytes")
+  duracionSegundos      Float    @default(0) @map("duracion_segundos")
+  rutaBlob              String   @map("ruta_blob")
+  creadoEn              DateTime @default(now()) @map("creado_en")
+
+  @@index([creadoEn])
+  @@map("conversion_audio")
+}

@@ -5,6 +5,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const { upload } = require('../middleware/uploadMiddleware');
 const azureBlobService = require('../services/azureBlobService');
+const { historyService } = require('../modules/history');
 const {
   AUDIO_FORMATS,
   getSupportedFormats,
@@ -121,6 +122,20 @@ router.post('/convert', (req, res, next) => {
           originalFormat: detected.format,
           targetFormat: converted.format,
         },
+      });
+
+      await historyService.guardarConversion({
+        id: sessionId,
+        nombreOriginal: req.file.originalname,
+        nombreConvertido: downloadName,
+        formatoOriginal: detected.format,
+        formatoDestino: converted.format,
+        bitrate: converted.bitrate,
+        sinPerdida: converted.lossless,
+        tamanoOriginalBytes: req.file.size,
+        tamanoConvertidoBytes: converted.sizeBytes,
+        duracionSegundos: detected.duration,
+        rutaBlob: blobPath,
       });
 
       const encodedName = encodeURIComponent(downloadName);

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: whisper_transcriber_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: whisper_transcriber
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234567890}
+    ports:
+      - "${POSTGRES_PORT:-5437}:5432"
+    volumes:
+      - whisper_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d whisper_transcriber"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  whisper_postgres_data:

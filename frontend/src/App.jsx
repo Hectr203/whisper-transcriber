@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Mic, Volume2, Music, Film, AlertTriangle, X, Download, Moon, Sun, Settings, Globe, Zap, Cloud, Menu, History as HistoryIcon, Sparkles, Scissors, FileAudio, Play } from 'lucide-react';
+import { Music, Film, AlertTriangle, X, Download, Globe, Zap, History as HistoryIcon, Sparkles, Scissors, FileAudio, Play, Menu, KeyRound } from 'lucide-react';
 import UploadZone from './components/UploadZone';
 import AudioRecorder from './components/AudioRecorder';
 import ProgressBar from './components/ProgressBar';
@@ -8,12 +8,18 @@ import HistoryPanel from './components/HistoryPanel';
 import YouTubePanel from './components/YouTubePanel';
 import MediaExtractorPanel from './components/MediaExtractorPanel';
 import AudioConverterPanel from './components/AudioConverterPanel';
+import ApiGatewayPanel from './modules/api-gateway';
 import ApiKeysConfig from './components/ApiKeysConfig';
-import ThemeSelector from './components/ThemeSelector';
+import Sidebar, { getActiveTabMeta } from './components/layout/Sidebar';
+import MediaPreviewModal from './components/feedback/MediaPreviewModal';
 import { saveHistoryItem, getHistoryItems, clearHistoryItems } from './utils/historyStorage';
-import logoImage from './images/logo fondo blanco.png';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import {
+  obtenerHistorialRemoto,
+  limpiarTranscripcionesRemotas,
+  limpiarFragmentosRemotos,
+} from './modules/history/services/history.service';
+import { API_BASE, getApiOrigin } from './services/clienteApi';
+import { formatDuration } from './utils/formatters';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('stt'); // 'stt' | 'splitter' | 'tts'
@@ -31,6 +37,7 @@ export default function App() {
   const [showApiKeys, setShowApiKeys] = useState(false);
   const [currentHistoryId, setCurrentHistoryId] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('sidebarCollapsed') === 'true');
   const [autoImprove, setAutoImprove] = useState(false);
   const [improveMode, setImproveMode] = useState('mejorar_texto');
   const [aiProvider, setAiProvider] = useState(() => localStorage.getItem('aiProvider') || 'nvidia');
@@ -77,8 +84,27 @@ export default function App() {
 
   const loadHistory = async () => {
     try {
-      const items = await getHistoryItems();
-      setHistory(items);
+      const [localItems, remoto] = await Promise.all([
+        getHistoryItems().catch(() => []),
+        obtenerHistorialRemoto().catch(() => null),
+      ]);
+
+      const remoteTranscriptions = remoto?.transcripciones || [];
+      // Fusiona transcripciones persistidas en PostgreSQL con registros locales (evitando duplicados por texto+archivo)
+      const seen = new Set(remoteTranscriptions.map((r) => `${r.fileName}::${(r.transcription || '').slice(0, 80)}`));
+      const merged = [
+        ...remoteTranscriptions,
+        ...localItems.filter((l) => !seen.has(`${l.fileName}::${(l.transcription || '').slice(0, 80)}`)),
+      ].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+      setHistory(merged);
+
+      if (remoto?.sesionesFragmentos?.length) {
+        setChunkHistory((prev) => {
+          const remoteIds = new Set(remoto.sesionesFragmentos.map((s) => s.id));
+          return [...remoto.sesionesFragmentos, ...prev.filter((item) => !remoteIds.has(item.id))];
+        });
+      }
     } catch (err) {
       console.error('Error loading history:', err);
     }
@@ -146,32 +172,22 @@ export default function App() {
   const handleClearHistory = useCallback(async () => {
     if (!confirmDeleteAll('transcripciones')) return;
     try {
-      await clearHistoryItems();
+      await Promise.allSettled([clearHistoryItems(), limpiarTranscripcionesRemotas()]);
       setHistory([]);
       setCurrentHistoryId(null);
     } catch (err) {
-      setError('No se pudo borrar el historial del navegador.');
+      setError('No se pudo borrar el historial.');
     }
   }, [confirmDeleteAll]);
 
-  const handleClearChunkHistory = useCallback(() => {
+  const handleClearChunkHistory = useCallback(async () => {
     if (!confirmDeleteAll('fragmentos')) return;
+    await limpiarFragmentosRemotos().catch(() => {});
     setChunkHistory([]);
   }, [confirmDeleteAll]);
 
-  const formatDuration = useCallback((seconds = 0) => {
-    const total = Math.max(0, Math.round(seconds));
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const secs = total % 60;
-    return hours > 0
-      ? `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-      : `${minutes}:${secs.toString().padStart(2, '0')}`;
-  }, []);
-
   const getChunkUrl = useCallback((chunk) => {
-    const apiOrigin = API_BASE.endsWith('/api') ? API_BASE.slice(0, -4) : '';
-    return `${apiOrigin}${chunk.downloadUrl}`;
+    return `${getApiOrigin()}${chunk.downloadUrl}`;
   }, []);
 
   const handleSplitMedia = useCallback(async () => {
@@ -333,6 +349,8 @@ export default function App() {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let currentEvent = null;
+      let receivedTerminalEvent = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -341,8 +359,6 @@ export default function App() {
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop(); 
-
-        let currentEvent = null;
 
         for (const line of lines) {
           if (line.startsWith('event: ')) {
@@ -354,6 +370,7 @@ export default function App() {
               if (currentEvent === 'status') {
                 setStatus(data);
               } else if (currentEvent === 'complete') {
+                receivedTerminalEvent = true;
                 if (autoImprove) {
                   setStatus({ stage: 'improving', message: improveMode === 'mejorar_texto' ? 'Mejorando la redacción del texto...' : 'Estructurando y mejorando el prompt...', progress: 100 });
                   
@@ -402,6 +419,7 @@ export default function App() {
                 saveHistoryItem(baseHistoryItem).then(loadHistory);
 
               } else if (currentEvent === 'error') {
+                receivedTerminalEvent = true;
                 throw new Error(data.message || 'Error en la transcripción');
               }
             } catch (parseErr) {
@@ -412,6 +430,10 @@ export default function App() {
             currentEvent = null;
           }
         }
+      }
+
+      if (!receivedTerminalEvent) {
+        throw new Error('La conexión con el servidor se cerró antes de completar la transcripción.');
       }
 
     } catch (err) {
@@ -431,221 +453,75 @@ export default function App() {
     reset();
   }, [reset]);
 
+  useEffect(() => {
+    localStorage.setItem('sidebarCollapsed', String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
+
+  const activeMeta = getActiveTabMeta(activeTab);
+
   const fileSizeMB = file ? (file.size / (1024 * 1024)).toFixed(1) : null;
   const isLargeFile = file && file.size > 24 * 1024 * 1024;
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors duration-300">
-      
-      {/* Navbar */}
-      <header className="sticky top-0 z-40 bg-white/90 dark:bg-surface-dark backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            {/* Logo */}
-            <div className="flex items-center flex-shrink-0 cursor-pointer" onClick={() => setActiveTab('stt')}>
-              <img src={logoImage} alt="Voxelis Logo" className="h-8 w-auto mr-2" />
-              <span className="font-bold text-xl tracking-tight text-secondary-900 dark:text-white">Voxelis</span>
-            </div>
-
-            {/* Desktop Navigation */}
-            <nav className="hidden md:flex space-x-5 lg:space-x-7">
-              <button
-                onClick={() => setActiveTab('stt')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'stt'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Voz a Texto
-              </button>
-              <button
-                onClick={() => setActiveTab('tts')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'tts'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Texto a Voz
-              </button>
-              <button
-                onClick={() => setActiveTab('splitter')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'splitter'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                División de Multimedia
-              </button>
-              <button
-                onClick={() => setActiveTab('extractor')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'extractor'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Extraer Medio
-              </button>
-              <button
-                onClick={() => setActiveTab('converter')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'converter'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Convertir Audio
-              </button>
-              <button
-                onClick={() => setActiveTab('youtube')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'youtube'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                YouTube
-              </button>
-              <button
-                onClick={() => setActiveTab('history')}
-                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'history'
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-500 dark:text-primary-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Historial
-              </button>
-            </nav>
-
-            {/* Right Icons */}
-            <div className="hidden md:flex items-center space-x-2 lg:space-x-4">
-              <ThemeSelector currentTheme={colorTheme} onSelectTheme={setColorTheme} />
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-                title="Cambiar tema"
-              >
-                {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-              </button>
-              <button
-                onClick={() => setShowApiKeys(true)}
-                className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-                title="Ajustes (API Keys)"
-              >
-                <Settings size={20} />
-              </button>
-              {/* GitHub Link */}
-              <a 
-                href="https://github.com/Hectr203" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="h-8 w-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center overflow-hidden cursor-pointer border border-slate-300 dark:border-slate-600 hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors"
-                title="Mi Perfil de GitHub"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className="text-slate-700 dark:text-slate-300">
-                  <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
-                </svg>
-              </a>
-            </div>
-
-            {/* Mobile menu button */}
-            <div className="flex items-center md:hidden">
-              <button 
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-md text-slate-400 hover:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none"
-              >
-                <Menu size={24} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-white dark:bg-surface-dark border-b border-slate-200 dark:border-slate-800 shadow-lg absolute w-full z-30">
-          <div className="pt-2 pb-3 space-y-1">
-            <button
-              onClick={() => { setActiveTab('stt'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'stt' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Voz a Texto
-            </button>
-            <button
-              onClick={() => { setActiveTab('tts'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'tts' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Texto a Voz
-            </button>
-            <button
-              onClick={() => { setActiveTab('splitter'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'splitter' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              División de Multimedia
-            </button>
-            <button
-              onClick={() => { setActiveTab('extractor'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'extractor' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Extraer Medio
-            </button>
-            <button
-              onClick={() => { setActiveTab('converter'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'converter' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Convertir Audio
-            </button>
-            <button
-              onClick={() => { setActiveTab('youtube'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'youtube' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              YouTube
-            </button>
-            <button
-              onClick={() => { setActiveTab('history'); setMobileMenuOpen(false); }}
-              className={`block w-full text-left pl-3 pr-4 py-2 border-l-4 text-base font-medium ${
-                activeTab === 'history' ? 'bg-primary-50 border-primary-600 text-primary-700 dark:bg-primary-900/20 dark:border-primary-500 dark:text-primary-400' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              Historial
-            </button>
-            <div className="flex justify-between items-center px-4 py-3 border-t border-slate-200 dark:border-slate-700">
-               <ThemeSelector currentTheme={colorTheme} onSelectTheme={setColorTheme} />
-               <div className="flex gap-4">
-                 <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="text-slate-500">
-                   {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-                 </button>
-                 <button onClick={() => setShowApiKeys(true)} className="text-slate-500">
-                   <Settings size={20} />
-                 </button>
-               </div>
-            </div>
-          </div>
-        </div>
-      )}
+    <div className="h-screen w-full overflow-hidden voxelis-shell text-slate-800 dark:text-slate-100 flex font-sans transition-colors duration-300">
+      {/* Pro Collapsible Sidebar */}
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        colorTheme={colorTheme}
+        onSelectColorTheme={setColorTheme}
+        onOpenApiKeys={() => setShowApiKeys(true)}
+      />
 
       {showApiKeys && (
         <ApiKeysConfig onClose={() => setShowApiKeys(false)} />
       )}
 
-      {/* Contenido principal */}
-      <main className="flex-1 w-full max-w-[2000px] mx-auto px-3 sm:px-4 py-4 md:py-6 flex flex-col min-h-0 overflow-hidden">
+      {/* Workspace Column */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Minimal Top Context Bar */}
+        <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 sm:px-6 lg:px-8 border-b border-slate-200/75 dark:border-white/[0.06] bg-white/70 dark:bg-[#080c16]/75 backdrop-blur-xl z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 -ml-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+              aria-label="Abrir menú lateral"
+            >
+              <Menu size={20} />
+            </button>
+            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+              <span className="hidden sm:inline font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {activeMeta.section}
+              </span>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">/</span>
+              <span className="font-bold text-slate-900 dark:text-white truncate">
+                {activeMeta.label}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('gateway')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.08] text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <KeyRound size={13} className="text-primary-600 dark:text-primary-400" />
+              <span className="hidden sm:inline">API Gateway</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Contenido principal */}
+        <main className="flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-7 flex flex-col min-h-0 overflow-hidden">
         
         {/* HISTORY TAB */}
         {activeTab === 'history' && (
@@ -672,28 +548,50 @@ export default function App() {
           </div>
         )}
 
+        {/* API GATEWAY TAB */}
+        {activeTab === 'gateway' && (
+          <div className="flex-1 overflow-y-auto min-h-0 pt-4">
+            <ApiGatewayPanel />
+          </div>
+        )}
+
         {/* STT / SPLITTER TAB */}
-        <div className={`animate-fade-in flex-1 min-h-0 flex-col ${activeTab === 'stt' || activeTab === 'splitter' ? 'flex' : 'hidden'} ${result ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div className={`animate-fade-in flex-1 min-h-0 flex-col w-full ${!result ? 'max-w-6xl mx-auto px-2 sm:px-4' : ''} ${activeTab === 'stt' || activeTab === 'splitter' ? 'flex' : 'hidden'} ${result ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           
-          {/* Hero Section */}
+          {/* Hero Section (Editorial Studio Header) */}
           {!result && !file && activeTab === 'stt' && (
-            <div className="mb-12">
-              <h1 className="text-3xl md:text-4xl font-bold text-secondary-900 dark:text-white mb-4">
-                Transforma audio en precisión textual
-              </h1>
-              <p className="text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-                Transcribe tus archivos o graba en tiempo real con nuestra tecnología de claridad sonora de última generación.
-              </p>
+            <div className="mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-slate-200/75 dark:border-white/[0.06]">
+              <div className="max-w-2xl">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-white/[0.04] border border-slate-200/90 dark:border-white/[0.09] font-mono text-[11px] font-semibold text-primary-600 dark:text-primary-400 mb-3">
+                  <Sparkles size={12} />
+                  WHISPER V3 • FAILOVER AUTOMÁTICO
+                </div>
+                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
+                  Transforma audio en{' '}
+                  <span className="text-primary-600 dark:text-primary-400">precisión textual</span>
+                </h1>
+                <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-2.5 leading-relaxed">
+                  Sube archivos largos o graba en vivo. El sistema divide automáticamente audios pesados, rota cuentas Groq sin cortes y guarda todo en PostgreSQL.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.07]">
+                  SSE EN VIVO
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.07]">
+                  CONCURRENCIA ACOTADA
+                </span>
+              </div>
             </div>
           )}
 
           {!result && !file && activeTab === 'splitter' && (
-            <div className="mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-secondary-900 dark:text-white mb-3">
+            <div className="mb-8 pb-5 border-b border-slate-200/75 dark:border-white/[0.06]">
+              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-2">
                 División de Multimedia
               </h1>
-              <p className="text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-                Divide archivos de audio o video en partes iguales con precisión de milisegundos. Elige el modo según el formato que requieras generar.
+              <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
+                Divide archivos de audio o video en partes iguales con precisión de milisegundos y control de concurrencia en segundo plano.
               </p>
             </div>
           )}
@@ -738,44 +636,60 @@ export default function App() {
           )}
 
           {!result && (
-            <div className={`grid grid-cols-1 ${activeTab === 'splitter' && splitMediaType === 'video' ? 'max-w-2xl mx-auto w-full' : 'md:grid-cols-2'} gap-6 mb-12`}>
-              <UploadZone
-                onFileSelected={handleFileSelected}
-                disabled={isProcessing}
-                acceptedFormatType={activeTab === 'splitter' ? splitMediaType : 'all'}
-              />
-              {!(activeTab === 'splitter' && splitMediaType === 'video') && (
-                <AudioRecorder
-                  onRecordComplete={handleFileSelected}
+            <div className={`grid grid-cols-1 ${activeTab === 'splitter' && splitMediaType === 'video' ? 'max-w-2xl mx-auto w-full' : 'lg:grid-cols-12'} gap-6 mb-8`}>
+              <div className={activeTab === 'splitter' && splitMediaType === 'video' ? '' : 'lg:col-span-7'}>
+                <UploadZone
+                  onFileSelected={handleFileSelected}
                   disabled={isProcessing}
+                  acceptedFormatType={activeTab === 'splitter' ? splitMediaType : 'all'}
                 />
+              </div>
+              {!(activeTab === 'splitter' && splitMediaType === 'video') && (
+                <div className="lg:col-span-5">
+                  <AudioRecorder
+                    onRecordComplete={handleFileSelected}
+                    disabled={isProcessing}
+                  />
+                </div>
               )}
             </div>
           )}
 
-          {/* Feature Cards (Only show if no file is selected/processing to keep UI clean, matching the design vibe) */}
+          {/* Sleek Studio Capability Strip */}
           {!result && !file && activeTab === 'stt' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <Globe className="text-tertiary-600 mb-4" size={28} />
-                <h3 className="font-bold text-lg text-secondary-900 dark:text-white mb-2">Multilingüe</h3>
-                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-                  Reconocimiento automático multilingüe para transformar voz en texto editable y reutilizable.
-                </p>
+            <div className="voxelis-card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-white/[0.07] gap-4 md:gap-0 mb-6">
+              <div className="flex items-start gap-3.5 md:pr-5">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center text-tertiary-600 dark:text-purple-400 flex-shrink-0">
+                  <Globe size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">Multilingüe Whisper v3</h3>
+                  <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
+                    Detección de idioma automática con mejora de redacción y prompts por IA.
+                  </p>
+                </div>
               </div>
-              <div className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <Zap className="text-primary-500 mb-4" size={28} />
-                <h3 className="font-bold text-lg text-secondary-900 dark:text-white mb-2">Velocidad Pro</h3>
-                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-                  Obtén tus transcripciones en menos de la mitad de la duración del audio original.
-                </p>
+              <div className="flex items-start gap-3.5 pt-4 md:pt-0 md:px-5">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center text-primary-600 dark:text-primary-400 flex-shrink-0">
+                  <Zap size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">API Gateway + Concurrencia</h3>
+                  <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
+                    Rota cuentas de Groq automáticamente ante 429 sin sobrecargar tu servidor.
+                  </p>
+                </div>
               </div>
-              <div className="bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <HistoryIcon className="text-slate-600 dark:text-slate-400 mb-4" size={28} />
-                <h3 className="font-bold text-lg text-secondary-900 dark:text-white mb-2">Historial Local</h3>
-                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-                  Tus transcripciones se guardan en este navegador para consultarlas sin crear cuentas.
-                </p>
+              <div className="flex items-start gap-3.5 pt-4 md:pt-0 md:pl-5">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center text-emerald-600 dark:text-emerald-400 flex-shrink-0">
+                  <HistoryIcon size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">Persistencia PostgreSQL</h3>
+                  <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
+                    Transcripciones, fragmentos, conversiones y claves cifradas guardadas en BD.
+                  </p>
+                </div>
               </div>
             </div>
           )}
@@ -1134,61 +1048,8 @@ export default function App() {
       </main>
 
       {/* Modal de Previsualización Multimedia */}
-      {previewChunkUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white dark:bg-surface-dark rounded-2xl p-6 max-w-2xl w-full border border-slate-200 dark:border-slate-700 shadow-2xl relative">
-            <button
-              onClick={() => setPreviewChunkUrl(null)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              <X size={20} />
-            </button>
-            <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-4 flex items-center gap-2 pr-8">
-              {previewChunkUrl.type === 'video' ? (
-                <Film size={20} className="text-primary-500" />
-              ) : (
-                <Music size={20} className="text-primary-500" />
-              )}
-              <span className="truncate">{previewChunkUrl.name}</span>
-            </h3>
-            <div className="flex items-center justify-center bg-slate-950 rounded-xl overflow-hidden min-h-[160px]">
-              {previewChunkUrl.type === 'video' ? (
-                <video
-                  src={previewChunkUrl.url}
-                  controls
-                  autoPlay
-                  className="w-full max-h-[60vh] rounded-xl"
-                />
-              ) : (
-                <div className="w-full p-6">
-                  <audio
-                    src={previewChunkUrl.url}
-                    controls
-                    autoPlay
-                    className="w-full"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Footer */}
-      <footer className="w-full flex-shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-surface-dark py-4 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
-            <strong className="text-secondary-900 dark:text-white mr-1">Voxelis</strong> 
-            © 2024. Todos los derechos reservados.
-          </p>
-          <div className="flex space-x-6 text-sm text-slate-500 dark:text-slate-400">
-            <a href="#" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Privacidad</a>
-            <a href="#" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Términos</a>
-            <a href="#" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Soporte</a>
-            <a href="#" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">API</a>
-          </div>
-        </div>
-      </footer>
+      <MediaPreviewModal media={previewChunkUrl} onClose={() => setPreviewChunkUrl(null)} />
+      </div>
     </div>
   );
 }

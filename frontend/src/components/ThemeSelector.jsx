@@ -52,7 +52,7 @@ export default function ThemeSelector({ currentTheme, onSelectTheme }) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-2 z-50 animate-fade-in origin-top-right">
+        <div className="absolute left-0 bottom-full mb-2 w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl rounded-2xl p-2 z-50 animate-fade-in origin-bottom-left">
           <div className="px-3 py-2 mb-2 border-b border-slate-100 dark:border-slate-800">
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Paletas de Colores</p>
           </div>
@@ -66,8 +66,8 @@ export default function ThemeSelector({ currentTheme, onSelectTheme }) {
                 }}
                 className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all ${
                   currentTheme === theme.id 
-                    ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300' 
-                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-primary-700 dark:text-primary-400 font-semibold' 
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
                 }`}
               >
                 <div className="flex items-center gap-3">

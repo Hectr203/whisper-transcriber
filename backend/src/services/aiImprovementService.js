@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { apiGatewayService } = require('../modules/api-gateway');
 
 const PROMPT_MEJORAR_TEXTO = `
 # Rol
@@ -211,28 +212,40 @@ No incluyas:
 `;
 
 async function callGroq(prompt, text, clientKey) {
-  // Use AI_API_KEY as the default fallback for Groq since that's what was in the user's .env previously
-  const apiKey = clientKey || process.env.AI_API_KEY || process.env.GROQ_API_KEY; 
-  if (!apiKey) throw new Error('MISSING_API_KEY: No hay API key configurada para Groq');
-  
-  const response = await axios.post(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      model: 'qwen/qwen3.8-27b', 
-      messages: [
-        { role: 'system', content: prompt },
-        { role: 'user', content: text }
-      ],
-      temperature: 0.3
+  const modelo = process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile';
+  const { resultado } = await apiGatewayService.ejecutarConFailover({
+    proveedor: 'GROQ',
+    servicio: 'llm',
+    modelo,
+    claveManualOpcional: clientKey || null,
+    claveEnvFallback: process.env.AI_API_KEY || process.env.GROQ_API_KEY || null,
+    ejecutarConClave: async (apiKey) => {
+      const response = await axios.post(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          model: modelo,
+          messages: [
+            { role: 'system', content: prompt },
+            { role: 'user', content: text },
+          ],
+          temperature: 0.3,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 60000,
+        }
+      );
+      return {
+        resultado: response.data.choices[0].message.content,
+        headers: response.headers,
+        tokensUsados: response.data?.usage?.total_tokens || 0,
+      };
     },
-    {
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      }
-    }
-  );
-  return response.data.choices[0].message.content;
+  });
+  return resultado;
 }
 
 async function callNvidia(prompt, text, clientKey) {

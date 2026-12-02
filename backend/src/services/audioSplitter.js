@@ -1,29 +1,12 @@
-const ffmpeg = require('fluent-ffmpeg');
-const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
-const ffprobeInstaller = require('@ffprobe-installer/ffprobe');
-const { execSync } = require('child_process');
-
-try {
-  execSync('ffprobe -version', { stdio: 'ignore' });
-  // Si el sistema tiene ffprobe/ffmpeg, fluent-ffmpeg los usará automáticamente
-  console.log('[Media] Usando ffmpeg y ffprobe del sistema');
-} catch (e) {
-  // Fallback a los binarios estáticos
-  console.log('[Media] Usando ffmpeg y ffprobe estáticos (npm)');
-  ffmpeg.setFfmpegPath(ffmpegInstaller.path);
-  ffmpeg.setFfprobePath(ffprobeInstaller.path);
-}
-
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
+const { ffmpeg, createFfmpegCommand, tempDir } = require('../shared/media/ffmpeg.adapter');
+const { jobsService } = require('../modules/jobs');
 
 const WHISPER_MAX_MB = 24; // Dejamos margen del límite de 25MB de la API
 const CHUNK_DURATION_SECONDS = 600; // 10 minutos por chunk (seguro para la mayoría de audios)
-const MANUAL_SPLIT_CONCURRENCY = parseInt(process.env.MANUAL_SPLIT_CONCURRENCY || '3', 10);
-
-const tempDir = process.env.TEMP_DIR || path.join(__dirname, '..', '..', 'temp');
-fs.mkdirSync(tempDir, { recursive: true });
+const MANUAL_SPLIT_CONCURRENCY = parseInt(process.env.MANUAL_SPLIT_CONCURRENCY || '2', 10);
 
 /**
  * Obtiene la duración y si tiene video
@@ -193,11 +176,11 @@ async function splitAudioIntoEqualParts(inputPath, parts, onProgress = () => {})
   const sessionId = uuidv4();
   let completed = 0;
 
-  const createChunk = (i) => new Promise((resolve, reject) => {
+  const createChunk = (i) => jobsService.ejecutarConLimite('ffmpeg', () => new Promise((resolve, reject) => {
     const startTime = i * partDuration;
     const chunkPath = path.join(tempDir, `manual_chunk_${sessionId}_${i}.mp3`);
 
-    ffmpeg(inputPath)
+    createFfmpegCommand(inputPath)
       .setStartTime(startTime)
       .setDuration(partDuration)
       .audioCodec('libmp3lame')
@@ -221,7 +204,7 @@ async function splitAudioIntoEqualParts(inputPath, parts, onProgress = () => {})
         reject(new Error(`Error al dividir audio (parte ${i + 1}): ${err.message}`));
       })
       .run();
-  });
+  }));
 
   const concurrency = Math.max(1, Math.min(MANUAL_SPLIT_CONCURRENCY, parts));
   let nextIndex = 0;
@@ -253,11 +236,11 @@ async function splitVideoIntoEqualParts(inputPath, parts, onProgress = () => {})
   const sessionId = uuidv4();
   let completed = 0;
 
-  const createChunk = (i) => new Promise((resolve, reject) => {
+  const createChunk = (i) => jobsService.ejecutarConLimite('ffmpeg', () => new Promise((resolve, reject) => {
     const startTime = i * partDuration;
     const chunkPath = path.join(tempDir, `manual_vid_chunk_${sessionId}_${i}.mp4`);
 
-    ffmpeg(inputPath)
+    createFfmpegCommand(inputPath)
       .setStartTime(startTime)
       .setDuration(partDuration)
       .videoCodec('libx264')
@@ -287,7 +270,7 @@ async function splitVideoIntoEqualParts(inputPath, parts, onProgress = () => {})
         reject(new Error(`Error al dividir video (parte ${i + 1}): ${err.message}`));
       })
       .run();
-  });
+  }));
 
   const concurrency = Math.max(1, Math.min(MANUAL_SPLIT_CONCURRENCY, parts));
   let nextIndex = 0;

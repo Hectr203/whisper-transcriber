@@ -1,20 +1,8 @@
-const ffmpeg = require('fluent-ffmpeg');
-const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
-const ffprobeInstaller = require('@ffprobe-installer/ffprobe');
-const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
-
-try {
-  execSync('ffprobe -version', { stdio: 'ignore' });
-} catch (_) {
-  ffmpeg.setFfmpegPath(ffmpegInstaller.path);
-  ffmpeg.setFfprobePath(ffprobeInstaller.path);
-}
-
-const tempDir = process.env.TEMP_DIR || path.join(__dirname, '..', '..', 'temp');
-fs.mkdirSync(tempDir, { recursive: true });
+const { ffmpeg, createFfmpegCommand, tempDir } = require('../shared/media/ffmpeg.adapter');
+const { jobsService } = require('../modules/jobs');
 
 const AUDIO_FORMATS = {
   mp3: {
@@ -277,8 +265,8 @@ async function convertAudio(inputPath, targetFormatId, options = {}) {
     }
   }
 
-  await new Promise((resolve, reject) => {
-    let command = ffmpeg(inputPath)
+  await jobsService.ejecutarConLimite('ffmpeg', () => new Promise((resolve, reject) => {
+    let command = createFfmpegCommand(inputPath)
       .noVideo()
       .audioCodec(formatConfig.codec)
       .format(formatConfig.ffmpegFormat);
@@ -300,7 +288,7 @@ async function convertAudio(inputPath, targetFormatId, options = {}) {
         reject(new Error(`Error al convertir el audio a ${formatConfig.label}: ${err.message}`));
       })
       .save(outputPath);
-  });
+  }));
 
   const stats = fs.statSync(outputPath);
 

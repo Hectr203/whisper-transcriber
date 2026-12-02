@@ -7,6 +7,7 @@ const { upload } = require('../middleware/uploadMiddleware');
 const { splitAudio, splitAudioIntoEqualParts, splitVideoIntoEqualParts, cleanupChunks, extractAudioIfVideo, extractVideoOnly, analyzeMedia } = require('../services/audioSplitter');
 const { transcribeChunks } = require('../services/whisperService');
 const azureBlobService = require('../services/azureBlobService');
+const { historyService } = require('../modules/history');
 const { v4: uuidv4 } = require('uuid');
 
 // Map para gestionar conexiones SSE activas
@@ -200,6 +201,24 @@ router.post('/split', (req, res, next) => {
         });
       }
 
+      await historyService.guardarSesionFragmentos({
+        id: sessionId,
+        nombreArchivo: req.file.originalname,
+        tipoMedio: mediaType,
+        duracionTotal: splitResult.duration,
+        fragmentos: chunks.map((c, idx) => ({
+          id: uuidv4(),
+          indice: idx + 1,
+          nombre: c.name,
+          nombreArchivo: c.fileName,
+          tipo: c.mediaType,
+          ext: c.ext,
+          duracion: c.duration,
+          inicio: c.start,
+          rutaBlob: `temporales/splitter/${sessionId}/part_${idx + 1}.${ext}`,
+        })),
+      });
+
       res.json({
         sessionId,
         fileName: req.file.originalname,
@@ -363,6 +382,7 @@ async function processTranscription({ localFilePath, originalBlobPath, originalN
   let audioToProcessLocal = localFilePath;
   let isVideo = false;
   let originalDuration = 0;
+  let failed = false;
 
   try {
     sendEvent('status', {
@@ -421,7 +441,8 @@ async function processTranscription({ localFilePath, originalBlobPath, originalN
     const chunkBlobPaths = [];
     for (let i = 0; i < chunkPaths.length; i++) {
       const chunkLocalPath = chunkPaths[i];
-      const chunkBlobPath = `temporales/${jobId}/chunk_${i}.mp3`;
+      const chunkExt = path.extname(chunkLocalPath).toLowerCase() || '.mp3';
+      const chunkBlobPath = `temporales/${jobId}/chunk_${i}${chunkExt}`;
       await azureBlobService.subirArchivo(chunkLocalPath, chunkBlobPath, { jobId });
       chunkBlobPaths.push({ local: chunkLocalPath, blob: chunkBlobPath });
     }
@@ -474,18 +495,35 @@ async function processTranscription({ localFilePath, originalBlobPath, originalN
       throw new Error('La transcripción está vacía. El audio puede no contener voz reconocible.');
     }
 
+    const wordCount = transcription.split(/\s+/).filter(w => w.length > 0).length;
+    const fileSizeMB = parseFloat((fileSize / (1024 * 1024)).toFixed(2));
+
+    await historyService.guardarTranscripcion({
+      nombreArchivo: originalName,
+      tipoArchivo: isVideo ? 'video' : 'audio',
+      tamanoMb: fileSizeMB,
+      duracionSegundos: originalDuration,
+      texto: transcription,
+      conteoPalabras: wordCount,
+      conteoCaracteres: transcription.length,
+      estado: 'complete',
+    });
+
     sendEvent('complete', {
       transcription,
       charCount: transcription.length,
-      wordCount: transcription.split(/\s+/).filter(w => w.length > 0).length,
+      wordCount,
       fileName: originalName,
-      fileSizeMB: parseFloat((fileSize / (1024*1024)).toFixed(2)),
+      fileSizeMB,
       fileType: isVideo ? 'video' : 'audio',
       duration: originalDuration,
     });
 
     console.log(`[Process] Completado: ${transcription.length} caracteres`);
 
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     // 1. Limpiar todos los archivos locales usados en el proceso
     cleanupLocal(localFilePath);
@@ -501,16 +539,25 @@ async function processTranscription({ localFilePath, originalBlobPath, originalN
       console.warn(`[Process] Fallo parcial en limpieza de almacenamiento temporal:`, e.message);
     }
 
-    // 3. Cerrar SSE
-    const { res } = activeJobs.get(jobId) || {};
-    if (res && !res.writableEnded) res.end();
-    activeJobs.delete(jobId);
+    // 3. Cerrar SSE solo si no hubo error (si falló, el .catch() del caller envía el evento 'error' y cierra SSE)
+    if (!failed) {
+      const { res } = activeJobs.get(jobId) || {};
+      if (res && !res.writableEnded) res.end();
+      activeJobs.delete(jobId);
+    }
   }
 }
 
 function formatErrorMessage(error) {
   const msg = error.message || '';
+  const code = error.code || '';
 
+  if (
+    /ETIMEDOUT|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ENOTFOUND|ECONNABORTED|ERR_NETWORK|AggregateError|timeout/i.test(msg) ||
+    /ETIMEDOUT|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ENOTFOUND|ECONNABORTED|ERR_NETWORK/i.test(code)
+  ) {
+    return 'Error de conexión o tiempo de espera agotado al contactar con la API de Groq. Verifica tu conexión a internet e intenta de nuevo.';
+  }
   if (msg.includes('API key') || msg.includes('api_key')) return 'Error de autenticación (API Key inválida). Verifica tus credenciales de Groq o del proveedor seleccionado.';
   if (msg.includes('quota') || msg.includes('rate limit')) return 'Límite de la API alcanzado. Espera un momento e intenta de nuevo.';
   if (msg.includes('No se pudo analizar el archivo') || msg.includes('ffprobe exited with code 1')) return 'El archivo de audio o video es inválido, está corrupto o tiene un formato no soportado.';
@@ -535,4 +582,4 @@ router.delete('/cancel/:jobId', (req, res) => {
   }
 });
 
-module.exports = { router, processTranscription, activeJobs };
+module.exports = { router, processTranscription, activeJobs, formatErrorMessage };
