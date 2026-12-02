@@ -10,6 +10,7 @@ Los agentes describen responsabilidades y coordinación. `stacks` define tecnolo
 5. Entregar perfil y documentos usados, ubicación de cambios, validaciones y desviaciones justificadas. No modificar fuera del alcance ni declarar ejecutado un despliegue o migración por haberlo diseñado.
 
 ## Perfil estándar
+- [Audiovisual 2D, 3D PBR e Híbrido 2D+3D](estandar/audiovisual-2d-3d-hibrido.md): convivencia de estudios (`video-studio-2d`, `video-studio-3d`, `video-studio-hybrid`), mapa de agentes/skills, arquitectura Open-Core y alta de nuevas empresas/marcas.
 - [Frontend](estandar/frontend.md): tecnología y [arquitectura arquitectura modular por dominio](estandar/arquitectura-frontend.md).
 - [Backend](estandar/backend.md): tecnología y [Clean Architecture con puertos/adaptadores](estandar/arquitectura-backend.md).
 - [Base de datos](estandar/base-datos.md): esquema, persistencia, migraciones e integridad.

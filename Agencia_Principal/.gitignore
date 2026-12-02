@@ -30,3 +30,18 @@ Thumbs.db
 
 # Evidencia de ejecución local; se regenera para cada contenido.
 .agencia/verificacion-local.json
+
+# Grafos locales (nunca versionar índices ni grafos personales)
+.codegraph/
+graphify-out/
+
+# Marcas, canales, clientes y estilos privados locales
+contexts/brands/*
+!contexts/brands/README.md
+!contexts/brands/_plantilla_marca/
+!contexts/brands/_plantilla_marca/**
+contexts/clients/*
+!contexts/clients/README.md
+contexts/campaigns/*
+!contexts/campaigns/README.md
+skills/privado-*/

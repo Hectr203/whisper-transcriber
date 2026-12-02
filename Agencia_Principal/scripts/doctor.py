@@ -179,13 +179,27 @@ class Doctor:
         else:
             self.warn("Falta opencode.json")
 
-        # CLI tools opcionales de memoria y compresión
+        # CLI tools opcionales de memoria, compresión y grafos locales
         for cli, desc in [("claude-mem", "Memoria persistente universal"), ("headroom", "Compresión semántica")]:
             p = shutil.which(cli)
             if p:
                 self.ok(f"CLI '{cli}' activo en sistema ({desc})", p)
             else:
                 self.info(f"CLI '{cli}' no en PATH; integración no comprobada, usar alternativas locales documentadas")
+
+        try:
+            from grafos import estado_grafos
+            g_est = estado_grafos(self.raiz.parent)
+            for g_nombre in ("codegraph", "graphify"):
+                g_info = g_est[g_nombre]
+                if g_info["instalado"] and g_info["inicializado"]:
+                    self.ok(f"Grafo local '{g_nombre}' instalado e indexado (ignorado en Git)")
+                elif g_info["instalado"]:
+                    self.info(f"Grafo '{g_nombre}' instalado sin índice local -> ejecutar: python3 scripts/agencia.py grafos")
+                else:
+                    self.info(f"Grafo '{g_nombre}' no detectado en PATH -> usar: python3 scripts/agencia.py grafos --instalar")
+        except Exception:
+            self.info("Estado de grafos locales no comprobado")
 
         # Motor de Diseño Frontend Impeccable
         impeccable_launcher = self.raiz / "skills" / "impeccable" / "scripts" / "impeccable"

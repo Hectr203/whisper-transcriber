@@ -210,6 +210,73 @@ def cmd_tareas(args):
     return 0
 
 
+def cmd_marcas(args: argparse.Namespace) -> int:
+    import json
+    from marcas import crear_marca, generar_bundle_notebooklm, listar_marcas, registrar_fuente_marca
+    if args.accion == "listar":
+        marcas = listar_marcas()
+        if args.json:
+            print(json.dumps({"marcas": marcas}, ensure_ascii=False, indent=2))
+            return 0
+        if not marcas:
+            print("[i] No hay marcas registradas aún en Agencia_Principal/contexts/brands/.")
+            print("    Crea una con: python3 Agencia_Principal/scripts/agencia.py marcas crear <slug>")
+            return 0
+        print("=== MARCAS / CANALES REGISTRADOS LOCALMENTE ===")
+        for m in marcas:
+            print(
+                f"  - {m['slug']} | fuentes={len(m['archivos_fuentes'])} | "
+                f"registro={'✓' if m['tiene_registro_fuentes'] else '○'} | "
+                f"auditorias={m['auditorias_count']} | videos_2d={m['proyectos_2d']} | "
+                f"videos_3d={m['proyectos_3d']} | videos_hibrido={m.get('proyectos_hybrid', 0)}"
+            )
+        return 0
+    if args.accion == "registrar-fuente":
+        ruta = registrar_fuente_marca(
+            slug=args.slug,
+            plataforma=args.plataforma,
+            origen=args.origen,
+            hallazgos=args.hallazgos,
+            estado=args.estado,
+            pendientes=args.pendientes,
+            tipo=args.tipo,
+        )
+        print(f"[✓] Fuente registrada en: {ruta}")
+        return 0
+    if args.accion == "bundle-notebooklm":
+        ruta = generar_bundle_notebooklm(args.slug)
+        print(f"[✓] Bundle de NotebookLM generado en: {ruta}")
+        return 0
+    ruta = crear_marca(args.slug, nombre=args.nombre, tipo=args.tipo)
+    print(f"[✓] Carpeta de marca lista (aislada e ignorada en Git): {ruta}")
+    return 0
+
+
+def cmd_grafos(args: argparse.Namespace) -> int:
+    import json
+    from grafos import estado_grafos, sincronizar_o_inicializar
+    if args.estado:
+        est = estado_grafos()
+        if args.json:
+            print(json.dumps(est, ensure_ascii=False, indent=2))
+            return 0
+        for nombre in ("codegraph", "graphify"):
+            info = est[nombre]
+            print(
+                f"  - {nombre}: instalado={'✓' if info['instalado'] else '✗'} | "
+                f"inicializado={'✓' if info['inicializado'] else '○'} | {info['ruta_indice']}"
+            )
+        return 0
+    res = sincronizar_o_inicializar(instalar=args.instalar, solo_sync=args.sincronizar)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        for act in res["acciones"]:
+            marca = "✓" if act["ok"] else "⚠"
+            print(f"  [{marca}] {act['herramienta']} ({act['fase']}): {act['detalle']}")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="agencia",
@@ -323,6 +390,35 @@ def main() -> None:
     p_tareas.add_argument("--informe", type=Path)
     p_tareas.add_argument("--raiz-entrega", type=Path)
     p_tareas.set_defaults(func=cmd_tareas)
+
+    # 7. Marcas dinámicas multimarca
+    p_marcas = subparsers.add_parser("marcas", help="Descubre, crea o gestiona fuentes y bundles de carpetas aisladas por marca/empresa.")
+    marcas_sub = p_marcas.add_subparsers(dest="accion", required=True)
+    p_marcas_list = marcas_sub.add_parser("listar", help="Lista marcas locales existentes en contexts/brands/.")
+    p_marcas_list.add_argument("--json", action="store_true")
+    p_marcas_crear = marcas_sub.add_parser("crear", help="Crea una nueva marca aislada desde _plantilla_marca.")
+    p_marcas_crear.add_argument("slug")
+    p_marcas_crear.add_argument("--nombre", default="")
+    p_marcas_crear.add_argument("--tipo", choices=["propio", "cliente"], default="propio")
+    p_marcas_reg = marcas_sub.add_parser("registrar-fuente", help="Registra una fuente auditada en registro_fuentes_y_estado.md.")
+    p_marcas_reg.add_argument("slug")
+    p_marcas_reg.add_argument("--plataforma", required=True)
+    p_marcas_reg.add_argument("--origen", required=True)
+    p_marcas_reg.add_argument("--hallazgos", required=True)
+    p_marcas_reg.add_argument("--estado", default="auditada")
+    p_marcas_reg.add_argument("--pendientes", default="")
+    p_marcas_reg.add_argument("--tipo", choices=["propio", "cliente"], default="propio")
+    p_marcas_bundle = marcas_sub.add_parser("bundle-notebooklm", help="Genera notebooklm_sync_bundle.md aislado para una marca.")
+    p_marcas_bundle.add_argument("slug")
+    p_marcas.set_defaults(func=cmd_marcas)
+
+    # 8. Grafos locales (CodeGraph y Graphify)
+    p_grafos = subparsers.add_parser("grafos", help="Bootstrap único y actualización incremental de CodeGraph y Graphify.")
+    p_grafos.add_argument("--estado", action="store_true")
+    p_grafos.add_argument("--instalar", action="store_true")
+    p_grafos.add_argument("--sincronizar", action="store_true")
+    p_grafos.add_argument("--json", action="store_true")
+    p_grafos.set_defaults(func=cmd_grafos)
 
     args = parser.parse_args()
     try:

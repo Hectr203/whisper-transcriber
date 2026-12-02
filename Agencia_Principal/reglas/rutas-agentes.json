@@ -11,7 +11,9 @@
     },
     "agente-base-datos": {
       "archivo": "agentes/agente-base-datos.md",
-      "skills": ["ponytail"]
+      "skills": [
+        "ponytail"
+      ]
     },
     "agente-contexto": {
       "archivo": "agentes/agente-contexto.md",
@@ -39,11 +41,47 @@
     },
     "agente-motion-ui": {
       "archivo": "agentes/agente-motion-ui.md",
-      "skills": []
+      "skills": [
+        "disenar-motion-ui",
+        "emil-design-eng",
+        "animejs-motion",
+        "animate",
+        "animation-vocabulary",
+        "find-animation-opportunities",
+        "improve-animations",
+        "interruptible-animation",
+        "review-animations",
+        "animation-basics",
+        "motion",
+        "motion-design",
+        "motion-canvas",
+        "remotion-continuous-motion",
+        "remotion-interactivity"
+      ]
     },
     "diseno-motion": {
       "archivo": "agentes/diseno-motion.md",
-      "skills": []
+      "skills": [
+        "design-system",
+        "frontend-design",
+        "ui-ux-pro-max",
+        "ui-styling",
+        "impeccable",
+        "apple-design",
+        "accessibility",
+        "pick-ui-library",
+        "prototype",
+        "google-stitch",
+        "stitch-design-md",
+        "stitch-generate-design",
+        "stitch-manage-design-system",
+        "stitch-taste-design",
+        "stitch-enhance-prompt",
+        "diseno-miniaturas-identidad",
+        "dinamismo-visual-2d",
+        "motion-design",
+        "motion-graphics"
+      ]
     },
     "seo-tecnico": {
       "archivo": "agentes/seo-tecnico.md",
@@ -55,19 +93,194 @@
     },
     "redes-sociales": {
       "archivo": "agentes/redes-sociales.md",
-      "skills": []
+      "skills": [
+        "preproduccion-social-video",
+        "facebook-growth-monetizacion",
+        "monetizacion-multiplataforma-canales",
+        "niche-research",
+        "content-strategy",
+        "social",
+        "customer-research",
+        "viral-short-form-ideas",
+        "viral-captions-and-ctas",
+        "post-scorer",
+        "voice-builder",
+        "ad-creative",
+        "copywriting",
+        "marketing-psychology",
+        "claude-seo"
+      ]
     },
     "agente-frontend": {
       "archivo": "agentes/agente-frontend.md",
-      "skills": ["ponytail"]
+      "skills": [
+        "ponytail",
+        "frontend-modular",
+        "frontend-ui-engineering",
+        "frontend-design",
+        "design-system",
+        "ui-styling",
+        "accessibility",
+        "react-bits",
+        "ask-sonner",
+        "break-ui",
+        "stitch-react-components",
+        "stitch-react-vite-dashboard",
+        "stitch-remotion",
+        "disenar-motion-ui",
+        "emil-design-eng"
+      ]
     },
     "agente-backend": {
       "archivo": "agentes/agente-backend.md",
-      "skills": ["ponytail"]
+      "skills": [
+        "ponytail"
+      ]
     },
     "agente-despliegue-azure": {
       "archivo": "agentes/agente-despliegue-azure.md",
       "skills": []
+    },
+    "agente-animador-2d": {
+      "archivo": "agentes/agente-animador-2d.md",
+      "skills": [
+        "estilo-cartoon-editorial-3d",
+        "dinamismo-visual-2d",
+        "animacion-2d-remotion",
+        "pipeline-produccion-video",
+        "produccion-comercial-anuncios",
+        "remotion-best-practices",
+        "remotion-markup",
+        "remotion-captions",
+        "character-animation-engine",
+        "motion-design"
+      ]
+    },
+    "agente-animador-3d": {
+      "archivo": "agentes/agente-animador-3d.md",
+      "skills": [
+        "estilo-estudio-3d-pbr",
+        "produccion-comercial-anuncios",
+        "remotion-best-practices",
+        "remotion-render",
+        "earshot",
+        "real-sfx"
+      ]
+    },
+    "agente-animador-hibrido": {
+      "archivo": "agentes/agente-animador-hibrido.md",
+      "skills": [
+        "estilo-hibrido-2d-3d-dinamico",
+        "produccion-comercial-anuncios",
+        "remotion-best-practices",
+        "remotion-render",
+        "earshot",
+        "real-sfx"
+      ]
+    },
+    "agente-replicador-video": {
+      "archivo": "agentes/agente-replicador-video.md",
+      "skills": [
+        "reference-video-replication",
+        "pipeline-produccion-video",
+        "remotion-markup",
+        "remotion-captions",
+        "make-awesome-video"
+      ]
+    },
+    "agente-motion-remotion": {
+      "archivo": "agentes/agente-motion-remotion.md",
+      "skills": [
+        "remotion-continuous-motion",
+        "animacion-2d-remotion",
+        "remotion-markup",
+        "remotion-interactivity",
+        "motion-design",
+        "animation-basics"
+      ]
+    },
+    "agente-qa-remotion": {
+      "archivo": "agentes/agente-qa-remotion.md",
+      "skills": [
+        "remotion-render-qa",
+        "pipeline-produccion-video",
+        "remotion-render",
+        "remotion-studio",
+        "make-awesome-video",
+        "earshot",
+        "real-sfx"
+      ]
+    },
+    "agente-director-audiovisual": {
+      "archivo": "agentes/agente-director-audiovisual.md",
+      "skills": [
+        "estilo-ilustrado-2d-dinamico",
+        "estilo-cartoon-3d-pbr-dinamico",
+        "estilo-hibrido-2d-3d-dinamico",
+        "make-awesome-video",
+        "video-shotcraft",
+        "documentary-narrative-engine",
+        "pipeline-produccion-video",
+        "produccion-comercial-anuncios",
+        "earshot",
+        "real-sound",
+        "real-sfx",
+        "openverse-audio"
+      ]
+    },
+    "agente-estilo-vox": {
+      "archivo": "agentes/agente-estilo-vox.md",
+      "skills": [
+        "vox-style-animation",
+        "vox-explainer",
+        "documentary-image-prompts",
+        "editorial-paper-collage-animation",
+        "motion"
+      ]
+    },
+    "agente-animacion-viva": {
+      "archivo": "agentes/agente-animacion-viva.md",
+      "skills": [
+        "character-animation-engine",
+        "motion-design",
+        "handdraw-skill",
+        "animation-basics"
+      ]
+    },
+    "agente-estratega-narrativo": {
+      "archivo": "agentes/agente-estratega-narrativo.md",
+      "skills": [
+        "preproduccion-social-video",
+        "estrategia-narrativa-ganchos-retencion",
+        "produccion-comercial-anuncios",
+        "marketing-psychology",
+        "copywriting",
+        "viral-hooks",
+        "viral-short-form",
+        "yt-viral",
+        "yt-script",
+        "yt-package",
+        "reels-scripting",
+        "interview-me",
+        "idea-refine",
+        "documentary-narrative-engine"
+      ]
+    },
+    "agente-disenador-miniaturas": {
+      "archivo": "agentes/agente-disenador-miniaturas.md",
+      "skills": [
+        "diseno-miniaturas-identidad",
+        "animacion-3d-remotion-estetica"
+      ]
+    },
+    "agente-fondos-iluminacion": {
+      "archivo": "agentes/agente-fondos-iluminacion.md",
+      "skills": [
+        "animacion-3d-remotion-estetica",
+        "dinamismo-visual-2d",
+        "diseno-miniaturas-identidad",
+        "motion-design"
+      ]
     }
   }
 }

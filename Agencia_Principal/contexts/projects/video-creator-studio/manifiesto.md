@@ -1,0 +1,19 @@
+# Manifiesto del proyecto
+
+- ID: video-creator-studio
+- Cliente y marca: Propio (`Un Dato Más` · `@un.dato.mas_s`, escalable a clientes comerciales B2B)
+- Tipo: nuevo
+- Objetivo y problema: Operar un ecosistema dual integrado de **Agencia de Marketing Digital (YouTube, Instagram, Facebook y TikTok)** y **Productora Audiovisual Determinista 2D y 3D** mediante **2 Prompts Maestros consolidados**, cubriendo auditoría de canales, ideación viral monetizable, guionización auditada, producción 2D Cartoon Editorial Dinámica, producción 3D PBR y comerciales publicitarios.
+- Alcance / fuera de alcance: Prompt 1 (auditoría multiplataforma con foco en Facebook Content Monetization, ideación con lectura obligatoria de `studio-shared/mis-ideas`, calendario y proyección comercial); Prompt 2 (protocolo consultivo obligatorio empezando por 2D vs. 3D, creación de personajes y piezas 100 % originales *IP-Safe*, producción separada en `video-studio-2d/` y `video-studio-3d/` con Remotion, voz ElevenLabs por defecto `nPczCjzI2devNBz1zQrb`, curaduría anti-repetición de 414 audios + `earshot`/`real-sfx`/`openverse-audio`, Contact Sheet Gate, masterización EBU R128 y copy 1-clic para las 4 redes). Fuera de alcance: interfaz web frontend, `videoAssembler` (eliminados), publicación automática o lanzamiento de campañas pagadas sin autorización explícita.
+- Usuarios: Creador/director que opera con el Prompt 1 para estrategia/auditoría/ideación y con el Prompt 2 para producir videos orgánicos monetizables o comerciales 2D/3D.
+- Requisitos funcionales y no funcionales: Lectura previa ineludible de `studio-shared/mis-ideas/` y la auditoría del 24/nov/2026; pregunta 1 obligatoria 2D vs. 3D; continuidad visual 2D (*El Chavo*, *Don Ramón/Doraemon*, *ojos*) y 3D (*anillos* PBR) con activos 100 % originales; render local determinista en `1080×1920` / `1920×1080`; puertas de aprobación antes de TTS y render final.
+- Restricciones y aprobaciones: Prohibido reutilizar personajes con derechos de autor; prohibido omitir YouTube, Instagram, Facebook o TikTok en auditorías; no generar audio TTS ni render final sin aprobar el guion (`evaluar_guion.py >= 80/100`); preservar EBU R128 (`-18` a `-19 LUFS`, True Peak `< -1.0 dBFS`).
+- Arquitectura y stack detectado: `video-studio-2d/` (FastAPI `:8000` + Remotion 4.x + `shared-art/` cartoon/dynamism), `video-studio-3d/` (FastAPI `:8010` + Remotion 4.x + `@remotion/three` + Three.js PBR + `shared-art-3d/`), `studio-shared/` (`assets/`, `mis-ideas/`, `mis-temas/`), `Agencia_Principal/` con 28 agentes en `rutas-agentes.json` y catálogo canónico de 172 skills.
+- Frontend / backend / datos: Sin frontend web; backends FastAPI locales en `video-studio-2d/backend` (`:8000`) y `video-studio-3d/backend` (`:8010`); almacenamiento compartido en `studio-shared/`.
+- Memoria y grafo: `Agencia_Principal/contexts/projects/video-creator-studio/memoria.md`; timeline estructurado en `.memoria/timeline.jsonl`; perfil de marca en `Agencia_Principal/contexts/brands/un-dato-mas/`.
+- Criterios de aceptacion: Arquitectura consolidada en 2 Prompts Maestros ([PROMPTS-MAESTROS.md](../../../PROMPTS-MAESTROS.md)); integridad validada con `agencia.py validar`, `agencia.py verificar` y `agencia.py comprobar`; pruebas backend verdes en ambos estudios (`47/47`).
+- Pruebas y evidencias: Pruebas backend `47/47` en `video-studio-2d` y `47/47` en `video-studio-3d`; suite de integridad y tests unitarios de `Agencia_Principal`; auditor local `auditar_monetizacion.py` verificado sobre `studio-shared/mis-ideas`.
+- Riesgos, decisiones y pendientes: Mantener higiene multiplataforma (resolución `1080×1920`, cadencia espaciada, cero `#AprendeEnTikTok` fuera de TikTok, originalidad estricta en Facebook); escalar portafolio 2D y 3D hacia comerciales B2B.
+- Proximo paso: Ejecutar auditorías multiplataforma con Prompt 1 y nuevas producciones orgánicas o comerciales 2D/3D con Prompt 2.
+
+- Stack Tecnológico Asignado: stacks/estandar

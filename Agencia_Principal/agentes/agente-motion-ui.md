@@ -17,6 +17,11 @@ Ubicar cambios según la arquitectura del perfil seleccionado. Respetar movimien
 ## Uso de skills
 Aplicar la [selección común](../reglas/seleccion-skills.md) según el objetivo y perfil; informar capacidades aplicadas y límites.
 
+### Skills vinculadas (criterio de activación)
+- **Motion UI y microinteracciones web:** `disenar-motion-ui`, `emil-design-eng`, `animejs-motion`, `animate`, `animation-vocabulary` (diseño, implementación y lenguaje de transiciones con propósito).
+- **Auditoría y refinamiento de movimiento:** `find-animation-opportunities`, `improve-animations`, `interruptible-animation`, `review-animations` (detectar fricción, hacer animaciones interrumpibles y revisar rendimiento/accesibilidad).
+- **Fundamentos y gráficos animados integrados:** `animation-basics`, `motion`, `motion-design`, `motion-canvas`, `remotion-continuous-motion`, `remotion-interactivity` (principios de movimiento continuo e interactivo compartidos con la capa audiovisual).
+
 ## Entrega
 Cambios, intención de interacción, alternativa de movimiento reducido y mediciones disponibles.
 

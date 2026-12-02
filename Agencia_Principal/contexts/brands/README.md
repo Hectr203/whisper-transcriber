@@ -1,33 +1,36 @@
-# Gestión de Marcas y Tono de Voz — Agencia Principal
+# Gestión Multimarca y Multiusuario — Agencia Principal
 
-Este directorio alberga la identidad corporativa, guías de estilo, tono de comunicación y directivas de Voice Builder para cada marca gestionada por la agencia.
+Este directorio almacena de forma **estrictamente aislada** la identidad, fuentes, auditorías y estado de cada marca, canal o empresa gestionada en esta instancia local.
 
----
+## 1. Descubrimiento Dinámico y Aislamiento (Cero Marcas por Defecto)
 
-## 1. Principio de Aislamiento de Voz
-Cada marca tiene su propio subdirectorio en `contexts/brands/<nombre_marca>/`. El agente `redes-sociales` y la skill `voice-builder` deben cargar exclusivamente el perfil correspondiente para redactar copys, guiones o publicaciones con absoluta coherencia estilística.
+- Ningún flujo asume una marca por defecto ni mezcla información entre carpetas.
+- Antes de proponer ideas, auditar, guionizar o producir, cualquier agente debe consultar las marcas reales disponibles en esta máquina ejecutando:
 
----
-
-## 2. Estructura de una Marca
-
-```txt
-contexts/brands/<nombre_marca>/
-├── voz_y_tono.md              # Adjetivos de marca, vocabulario prohibido y arquetipo
-├── identidad_visual.md        # Paleta de colores, tipografías, logotipo y enlaces a assets
-└── ejemplos_dorados.md        # Publicaciones previas aprobadas que sirven de ejemplo (Few-Shot)
+```bash
+python3 Agencia_Principal/scripts/agencia.py marcas listar
 ```
 
----
+- Si ya existen marcas configuradas localmente, el agente **debe preguntar al usuario en cuál desea trabajar** (o si desea crear una nueva).
+- Si la instancia es nueva y no tiene marcas creadas aún, el agente crea una carpeta dedicada a partir de `_plantilla_marca/` usando:
 
-## 3. Plantilla Base para `voz_y_tono.md`
+```bash
+python3 Agencia_Principal/scripts/agencia.py marcas crear <slug-marca> --nombre "<Nombre Visible>" --tipo propio
+```
 
-```markdown
-# Guía de Voz y Tono: [Nombre de la Marca]
+## 2. Privacidad en Git (Público vs. Privado)
 
-- **Arquetipo:** [El Sabio / El Creador / El Héroe / El Amigo]
-- **Tono Principal:** [Profesional, cercano, directo, técnico, inspirador]
-- **Palabras Clave Permitidas:** [Términos distintivos que la marca promueve]
-- **Palabras Prohibidas:** [Jerga no deseada, clichés o términos de competencia]
-- **Estilo de Puntuación y Emojis:** [Uso moderado / Sin emojis / Emojis temáticos]
+- **Público (versionado en Git):** `README.md` y `_plantilla_marca/**`.
+- **Privado (ignorado en `.gitignore`, nunca se sube a Git):** todas las carpetas reales `contexts/brands/<slug-marca>/`, incluyendo sus métricas, enlaces, fuentes, activos y `registro_fuentes_y_estado.md`.
+
+## 3. Estructura Canónica de una Marca (`contexts/brands/<slug-marca>/`)
+
+```text
+contexts/brands/<slug-marca>/
+├── voz_y_tono.md                 # Arquetipo, tono, vocabulario y voz TTS asignada
+├── identidad_visual.md           # Paleta, tipografía, logo/outro y estilos aplicados
+├── ejemplos_dorados.md           # Referencias Few-Shot aprobadas
+├── registro_fuentes_y_estado.md  # Inventario auditable de fuentes, estado y pendientes
+├── auditorias/                   # Informes de auditoría multiplataforma
+└── activos/                      # Logos, tarjetas de cierre y recursos locales
 ```

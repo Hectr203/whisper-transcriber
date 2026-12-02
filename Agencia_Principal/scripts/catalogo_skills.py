@@ -20,7 +20,7 @@ PREFERIDAS = {
 def catalogo(raiz: Path = RAIZ) -> dict[str, Path]:
     seleccion = {}
     for archivo in sorted((raiz / "skills").rglob("SKILL.md")):
-        if any(parte.startswith(".") for parte in archivo.relative_to(raiz).parts):
+        if any(parte.startswith((".", "privado-")) for parte in archivo.relative_to(raiz).parts):
             continue
         coincidencia = re.search(r"^name:\s*([a-z0-9-]+)$", archivo.read_text(encoding="utf-8"), re.M)
         if not coincidencia:

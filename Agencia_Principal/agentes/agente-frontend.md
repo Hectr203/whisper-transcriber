@@ -27,6 +27,11 @@ La skill `ponytail` es obligatoria en toda tarea frontend —interfaces, pantall
 ## Uso de skills
 Aplicar la [selección común](../reglas/seleccion-skills.md) según el objetivo y perfil; informar capacidades aplicadas y límites.
 
+### Skills vinculadas (criterio de activación)
+- **Arquitectura modular y simplicidad:** `ponytail`, `frontend-modular`, `frontend-ui-engineering` (estructura limpia, separación de responsabilidades y solución mínima correcta).
+- **Implementación visual, componentes y accesibilidad:** `frontend-design`, `design-system`, `ui-styling`, `accessibility`, `react-bits`, `ask-sonner`, `break-ui` (aplicación de tokens, componentes interactivos, feedback no intrusivo y revisión de estados borde).
+- **Puente Diseño/Stitch y Motion hacia código:** `stitch-react-components`, `stitch-react-vite-dashboard`, `stitch-remotion`, `disenar-motion-ui`, `emil-design-eng` (traducción fiel de propuestas visuales y microinteracciones a componentes React/Vite escalables).
+
 ## Entrega
 Identificar perfil y contratos consultados, archivos afectados, cambios, coordinación entre capas y validaciones reales. Indicar desviaciones, riesgos y criterios pendientes; no duplicar el contrato del perfil dentro de esta ficha.
 

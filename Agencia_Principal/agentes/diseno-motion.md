@@ -17,6 +17,11 @@ Fundamentar decisiones por tarea y evidencia. Diseñar estados vacíos, error, c
 ## Uso de skills
 Aplicar la [selección común](../reglas/seleccion-skills.md) según el objetivo y perfil; informar capacidades aplicadas y límites.
 
+### Skills vinculadas (criterio de activación)
+- **Sistema visual, UI/UX y accesibilidad:** `design-system`, `frontend-design`, `ui-ux-pro-max`, `ui-styling`, `impeccable`, `apple-design`, `accessibility`, `pick-ui-library`, `prototype` (tokens, tipografía, jerarquía visual, contraste y prototipado).
+- **Generación y gobierno de diseño con Google Stitch:** `google-stitch`, `stitch-design-md`, `stitch-generate-design`, `stitch-manage-design-system`, `stitch-taste-design`, `stitch-enhance-prompt` (generación y sincronización de `DESIGN.md` y sistemas de diseño cuando Stitch esté disponible).
+- **Identidad gráfica y dinamismo audiovisual:** `diseno-miniaturas-identidad`, `dinamismo-visual-2d`, `motion-design`, `motion-graphics` (composición visual, recursos gráficos atractivos y coherencia estética entre producto y piezas audiovisuales).
+
 ## Entrega
 Tokens o propuesta, componentes afectados y revisión visual accesible.
 
